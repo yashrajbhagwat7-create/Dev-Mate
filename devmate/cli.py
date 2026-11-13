@@ -54,6 +54,7 @@ def print_help():
     {style('/audit [path]', Color.CYAN):<18} Export full session audit & compliance ledger to markdown
     {style('/web [port]', Color.CYAN):<18} Launch luxury local web dashboard server (default: 8080)
     {style('/init', Color.CYAN):<18} Launch interactive provider onboarding setup wizard
+    {style('/stream [on|off]', Color.CYAN):<18} Toggle real-time response token streaming
     {style('/clear', Color.CYAN):<18} Clear terminal screen buffer
     {style('/help', Color.CYAN):<18} Show this command reference
     {style('/exit', Color.CYAN):<18} Exit Dev-Mate session
@@ -78,12 +79,16 @@ def main():
     parser.add_argument("--test", action="store_true", help="Run project test suite and exit")
     parser.add_argument("--init", action="store_true", help="Launch interactive first-time setup wizard")
     parser.add_argument("--web", nargs="?", const=8080, type=int, help="Launch local web UI dashboard server (default port 8080)")
+    parser.add_argument("--no-stream", action="store_true", help="Disable real-time response token streaming")
     parser.add_argument("-v", "--version", action="version", version="Dev-Mate v0.1.0")
 
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
     cfg = Config(root=root)
+
+    if args.no_stream:
+        cfg.stream = False
 
     if args.provider:
         cfg.provider = args.provider
@@ -146,8 +151,22 @@ def main():
             print(f"\n{badge('ERROR', 'fail')} {agent_error}")
             print(f"  Run {style('devmate --init', Color.BRIGHT_CYAN)} to configure your AI provider in under 30 seconds.\n")
             sys.exit(1)
-        resp = agent.run(one_shot, cfg.mode)
-        if resp:
+        stream_active = getattr(cfg, "stream", True)
+        streamed_tokens = False
+
+        def stream_cb(token: str):
+            nonlocal streamed_tokens
+            streamed_tokens = True
+            sys.stdout.write(token)
+            sys.stdout.flush()
+
+        if stream_active:
+            print()
+        resp = agent.run(one_shot, cfg.mode, on_token=stream_cb if stream_active else None)
+        if stream_active and streamed_tokens:
+            sys.stdout.write("\n\n")
+            sys.stdout.flush()
+        elif resp and not streamed_tokens:
             print(f"\n{resp}\n")
         return
 
@@ -598,6 +617,25 @@ def main():
             print(f"\n{badge('REMEMBER', 'pass')} {style(res, Color.BOLD, Color.BRIGHT_MAGENTA)}")
             continue
 
+        # Toggle real-time token streaming: /stream [on|off]
+        if prompt.startswith("/stream"):
+            parts = prompt.split()
+            if len(parts) > 1:
+                arg = parts[1].lower()
+                if arg in {"on", "true", "1", "yes"}:
+                    cfg.stream = True
+                elif arg in {"off", "false", "0", "no"}:
+                    cfg.stream = False
+                else:
+                    print(f"{badge('WARN', 'warn')} Usage: /stream [on|off]")
+                    continue
+            else:
+                cfg.stream = not getattr(cfg, "stream", True)
+            state_str = "ENABLED" if cfg.stream else "DISABLED"
+            color_state = Color.BRIGHT_GREEN if cfg.stream else Color.BRIGHT_YELLOW
+            print(f"\n{badge('STREAM', 'pass' if cfg.stream else 'warn')} Real-time response streaming is now {style(state_str, Color.BOLD, color_state)}.")
+            continue
+
         # Catch-all for unrecognized slash commands with intelligent fuzzy suggestions
         if prompt.startswith("/") and not prompt.startswith("//"):
             import difflib
@@ -624,8 +662,22 @@ def main():
 
             # Interactive turn execution
             else:
-                response = agent.run(prompt, cfg.mode)
-                if response:
+                stream_active = getattr(cfg, "stream", True)
+                streamed_tokens = False
+
+                def stream_cb(token: str):
+                    nonlocal streamed_tokens
+                    streamed_tokens = True
+                    sys.stdout.write(token)
+                    sys.stdout.flush()
+
+                if stream_active:
+                    print()
+                response = agent.run(prompt, cfg.mode, on_token=stream_cb if stream_active else None)
+                if stream_active and streamed_tokens:
+                    sys.stdout.write("\n\n")
+                    sys.stdout.flush()
+                elif response and not streamed_tokens:
                     print(f"\n{response}\n")
         except KeyboardInterrupt:
             print(f"\n{badge('CANCELLED', 'warn')} {style('Task cancelled by user (Ctrl+C). Returning to prompt.', Color.BRIGHT_YELLOW)}")

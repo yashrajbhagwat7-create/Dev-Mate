@@ -2,7 +2,7 @@
 
 import json
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Tuple, Optional, Callable
 
 from .providers import make_provider, ProviderError
 from .ui import badge, panel, style, Color, colorize_diff, PermissionRequest, RiskLevel
@@ -549,7 +549,11 @@ class Agent:
         self.history = []
         self.toolbox.memory.clear_conversation()
 
-    def _call(self, messages: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
+    def _call(
+        self,
+        messages: List[Dict[str, Any]],
+        on_token: Optional[Callable[[str], None]] = None
+    ) -> Tuple[str, List[Dict[str, Any]]]:
         try:
             for turn in range(self.config.max_agent_turns):
                 # Dynamic token optimization (Antigravity-style rolling compaction)
@@ -564,7 +568,16 @@ class Agent:
                         print(f"  {badge('OPT', 'dim')} {style(self.tracker.badge_str(current_tokens, saved), Color.DIM)}")
 
                 try:
-                    result = self.provider.chat(messages, TOOL_SCHEMAS)
+                    stream_active = bool(on_token or getattr(self.config, "stream", False))
+                    try:
+                        result = self.provider.chat(
+                            messages,
+                            TOOL_SCHEMAS,
+                            on_token=on_token,
+                            stream=stream_active
+                        )
+                    except TypeError:
+                        result = self.provider.chat(messages, TOOL_SCHEMAS)
                 except ProviderError as pe:
                     print(f"\n{badge('ERROR', 'fail')} {style(str(pe), Color.BRIGHT_RED)}")
                     return f"Agent stopped due to provider error: {pe}", messages
@@ -634,7 +647,12 @@ class Agent:
             print(f"\n{badge('CANCELLED', 'warn')} {style('Task turn cancelled by user (Ctrl+C). Returning to prompt.', Color.BRIGHT_YELLOW)}")
             return "Task cancelled by user.", messages
 
-    def run(self, user_prompt: str, mode: str = None) -> str:
+    def run(
+        self,
+        user_prompt: str,
+        mode: str = None,
+        on_token: Optional[Callable[[str], None]] = None
+    ) -> str:
         mode = mode or self.config.mode
 
         context = self.toolbox.project_summary()
@@ -661,7 +679,7 @@ Recent activity:
         # Multi-turn conversation chain: system prompt + active conversation history + user prompt
         messages = [system_msg] + [dict(m) for m in self.history] + [user_msg]
 
-        result, final_messages = self._call(messages)
+        result, final_messages = self._call(messages, on_token=on_token)
 
         # Update persistent conversation history (excluding dynamic system prompt)
         self.history = [dict(m) for m in final_messages if m.get("role") != "system"]

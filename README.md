@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Security-Hardened-059669?style=for-the-badge&logo=shield&logoColor=white" alt="Security Hardened" />
-  <img src="https://img.shields.io/badge/Tests-147%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white" alt="Tests Passed" />
+  <img src="https://img.shields.io/badge/Tests-155%20Passed-10B981?style=for-the-badge&logo=pytest&logoColor=white" alt="Tests Passed" />
   <img src="https://img.shields.io/badge/Multi--Agent-Swarm%20%26%20Delegation-EC4899?style=for-the-badge&logo=probot&logoColor=white" alt="Multi-Agent Swarm" />
   <img src="https://img.shields.io/badge/Context-Antigravity%20Compacted-8B5CF6?style=for-the-badge&logo=fastapi&logoColor=white" alt="Context Optimizer" />
   <img src="https://img.shields.io/badge/Providers-Gemini%20%2B%20OpenRouter%20%2B%20Ollama-6366F1?style=for-the-badge&logo=google&logoColor=white" alt="Providers" />
@@ -38,6 +38,7 @@ A lightweight, security-first, multi-provider **AI Software Engineering Agent** 
   - 📦 **Lean System Overview**: High-level tree and extension stats replace raw file lists in the system prompt.
   - ✂️ **Intelligent Output Truncation**: Bounded file reading, top search hits, and head/tail command output compression.
 - **User Experience & Interactive Workflow**:
+  - ⚡ **Real-Time Response Token Streaming**: Live Server-Sent Events (SSE) streaming for Google Gemini and OpenRouter/Ollama in interactive and one-shot modes. Toggle dynamically via `/stream [on|off]` or `--no-stream`.
   - 🧠 **Multi-Turn Conversation Memory & Plan Continuity**: Full dialogue context (user prompts, plans, responses) is preserved across turns and saved to `.devmate/conversation.json`, allowing the agent to remember earlier recommendations (e.g. side income plans, architectural decisions) with 3-pass rolling window compaction.
   - 🪄 **Interactive Setup Wizard (`devmate --init` / `/init`)**: 30-second onboarding configuring Google Gemini, OpenRouter, or 100% free local Ollama with live API verification.
   - 🌐 **Built-in Local Web Dashboard (`devmate --web` / `/web`)**: Zero-dependency browser interface with live health monitor, interactive test runner, git diff viewer, and real-time chat.
@@ -194,6 +195,7 @@ Inside the interactive `devmate ❯` prompt:
 | `/audit [path]` | Export full session activity and backup history to formatted markdown audit report |
 | `/web [port]` | Launch local web dashboard server (default: 8080) |
 | `/init` | Launch interactive onboarding setup wizard |
+| `/stream [on\|off]` | Toggle real-time response token streaming |
 | `/outline <path>` | Inspect high-level file structural outline (classes, methods, docstrings via AST) |
 | `/undo` | Revert the most recent file mutation from timestamped backup |
 | `/rollback <path>` | Restore a specific file from its latest backup snapshot |
@@ -228,7 +230,8 @@ Run the comprehensive test suite:
 pytest -v
 ```
 
-All 147 test cases verify:
+All 155 test cases verify:
+- Real-time token streaming and SSE event parsing for OpenRouter, Google Gemini, and Ollama
 - AST structural code outliner (`view_outline`) and exact symbol lookup (`get_definition`)
 - Reversible file mutations (`replace_lines`, `rollback_file`, `undo_last_change`)
 - Persistent multi-turn dialogue memory, session continuity, and sliding window compaction

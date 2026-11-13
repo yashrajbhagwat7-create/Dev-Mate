@@ -41,6 +41,7 @@ class Config:
     compact_context: bool = as_bool("COMPACT_CONTEXT", default=True)
     max_file_read_lines: int = int(os.getenv("MAX_FILE_READ_LINES", "150"))
     max_search_results: int = int(os.getenv("MAX_SEARCH_RESULTS", "25"))
+    stream: bool = as_bool("DEV_MATE_STREAM", default=True)
 
     def __post_init__(self):
         if self.openrouter_key is None:

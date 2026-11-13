@@ -41,6 +41,7 @@ COMMAND_DESCRIPTIONS = {
     "/reset": "Reset conversation memory and start fresh session",
     "/convo": "Display active multi-turn conversation dialogue",
     "/remember": "Save key decision or fact to persistent memory",
+    "/stream": "Toggle real-time response token streaming (on | off)",
     "/exit": "Exit Dev-Mate session",
 }
 
