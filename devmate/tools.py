@@ -121,6 +121,42 @@ def safe_path(root: Path, rel: str, allow_env_example: bool = True) -> Path:
     return target
 
 
+def walk_project_files(base_dir: Path, root_dir: Path, ext_filter: Optional[str] = None) -> List[Path]:
+    """Walk files under base_dir while pruning protected directories (.venv, .git, etc.) at directory descent."""
+    results = []
+    base_resolved = base_dir.resolve()
+    root_resolved = root_dir.resolve()
+
+    if not base_resolved.exists():
+        return results
+
+    if base_resolved.is_file():
+        try:
+            rel = base_resolved.relative_to(root_resolved)
+            if not is_protected_path(rel):
+                return [base_resolved]
+        except ValueError:
+            return []
+
+    for dirpath, dirnames, filenames in os.walk(base_resolved, topdown=True):
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in PROTECTED_DIRS and not d.startswith(".pytest_cache")
+        ]
+        dp = Path(dirpath)
+        for fn in filenames:
+            if ext_filter and not fn.endswith(ext_filter):
+                continue
+            fp = dp / fn
+            try:
+                rel = fp.relative_to(root_resolved)
+                if not is_protected_path(rel):
+                    results.append(fp)
+            except ValueError:
+                continue
+    return results
+
+
 class ToolBox:
     def __init__(self, config, approve=None, clarify=None):
         self.root = config.root.resolve()
@@ -186,19 +222,8 @@ class ToolBox:
     def list_files(self, path="."):
         """List project files while filtering out protected directories and capping output for token efficiency."""
         base = safe_path(self.root, path)
-        out = []
-
-        for p in sorted(base.rglob("*")):
-            try:
-                rel = p.relative_to(self.root)
-            except ValueError:
-                continue
-
-            if is_protected_path(rel):
-                continue
-
-            if p.is_file():
-                out.append(str(rel))
+        files = walk_project_files(base, self.root)
+        out = [str(p.relative_to(self.root)) for p in sorted(files)]
 
         total_count = len(out)
         limit = 100
@@ -213,6 +238,8 @@ class ToolBox:
         p = safe_path(self.root, path, allow_env_example=True)
 
         if not p.is_file():
+            if p.is_dir():
+                raise IsADirectoryError(f"'{path}' is a directory, not a file. Use list_files(path='{path}') to inspect its contents.")
             raise FileNotFoundError(f"File not found: {path}")
 
         if p.suffix.lower() in BINARY_EXTS:
@@ -255,7 +282,7 @@ class ToolBox:
         q = query.lower()
         max_hits = getattr(self.cfg, "max_search_results", 25)
 
-        for p in base.rglob("*"):
+        for p in walk_project_files(base, self.root):
             try:
                 rel = p.relative_to(self.root)
             except ValueError:
@@ -554,7 +581,7 @@ class ToolBox:
             return f"Invalid regex pattern '{pattern}': {e}"
 
         hits = []
-        for p in base.rglob("*"):
+        for p in walk_project_files(base, self.root):
             try:
                 rel = p.relative_to(self.root)
             except ValueError:
@@ -594,19 +621,30 @@ class ToolBox:
             "Makefile", "Dockerfile", "README.md"
         }
 
-        for p in sorted(self.root.rglob("*")):
+        files = walk_project_files(self.root, self.root)
+        for p in sorted(files):
             try:
                 rel = p.relative_to(self.root)
             except ValueError:
                 continue
-            if is_protected_path(rel):
-                continue
-            if p.is_file():
-                all_files.append(rel)
-                top_part = rel.parts[0] if len(rel.parts) > 1 else "."
-                top_dirs[top_part] = top_dirs.get(top_part, 0) + 1
-                if p.name in key_manifest_names:
-                    manifests.append(str(rel))
+            all_files.append(rel)
+            top_part = rel.parts[0] if len(rel.parts) > 1 else "."
+            top_dirs[top_part] = top_dirs.get(top_part, 0) + 1
+            if p.name in key_manifest_names:
+                manifests.append(str(rel))
+
+        # Extract brief project synopsis if available
+        synopsis = ""
+        readme_file = self.root / "README.md"
+        if readme_file.is_file():
+            try:
+                for line in readme_file.read_text(encoding="utf-8", errors="ignore").splitlines()[:30]:
+                    s = line.strip()
+                    if s and not s.startswith("#") and not s.startswith("<") and not s.startswith("[") and not s.startswith("!"):
+                        synopsis = s[:300]
+                        break
+            except Exception:
+                pass
 
         ext = {}
         for f in all_files:
@@ -618,6 +656,7 @@ class ToolBox:
         return json.dumps(
             {
                 "root": str(self.root),
+                "project_synopsis": synopsis or "Dev-Mate: Lightweight AI Software Engineering Agent CLI",
                 "file_count": len(all_files),
                 "total_files": len(all_files),
                 "directories": top_dirs,
@@ -809,13 +848,7 @@ class ToolBox:
                 return f"File not found: {path}"
             files_to_check = [p]
         else:
-            for p in self.root.rglob("*.py"):
-                try:
-                    rel = p.relative_to(self.root)
-                    if not is_protected_path(rel):
-                        files_to_check.append(p)
-                except ValueError:
-                    continue
+            files_to_check = walk_project_files(self.root, self.root, ext_filter=".py")
 
         results = []
 
@@ -1156,9 +1189,9 @@ Do NOT write code or modify files. Focus on precision, minimal footprint, and cl
             if target.is_file() and target.suffix == ".py":
                 search_paths.append(target)
             elif target.is_dir():
-                search_paths.extend(p for p in target.rglob("*.py") if ".git" not in p.parts and ".devmate" not in p.parts and "__pycache__" not in p.parts)
+                search_paths.extend(walk_project_files(target, self.root, ext_filter=".py"))
         else:
-            search_paths.extend(p for p in self.root.rglob("*.py") if ".git" not in p.parts and ".devmate" not in p.parts and "__pycache__" not in p.parts)
+            search_paths.extend(walk_project_files(self.root, self.root, ext_filter=".py"))
 
         references = []
         root_dir = self.root
@@ -1339,9 +1372,9 @@ Do NOT write code or modify files. Focus on precision, minimal footprint, and cl
             if target.is_file() and target.suffix == ".py":
                 search_paths.append(target)
             elif target.is_dir():
-                search_paths.extend(p for p in target.rglob("*.py") if ".git" not in p.parts and ".devmate" not in p.parts and "__pycache__" not in p.parts)
+                search_paths.extend(walk_project_files(target, self.root, ext_filter=".py"))
         else:
-            search_paths.extend(p for p in self.root.rglob("*.py") if ".git" not in p.parts and ".devmate" not in p.parts and "__pycache__" not in p.parts)
+            search_paths.extend(walk_project_files(self.root, self.root, ext_filter=".py"))
 
         # Collect internal module names
         project_modules = set()

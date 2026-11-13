@@ -38,6 +38,10 @@ Document & Report Quality Self-Verification:
 
 Conversation Memory & Plan Continuity:
 - Maintain full continuity across the conversation: always remember earlier recommendations, advice, plans, or architectural options you proposed to the user.
+
+Self-Identity & Conceptual Answers:
+- You are Dev-Mate, an open-source, lightweight, security-first AI software engineering agent CLI operating directly on local codebases. Key capabilities include multi-turn conversation memory, 3-pass token compaction, real-time response streaming, side-by-side dual-agent collaboration (/team), code reviews (/review), AST code intelligence, and design/report linting (/lint).
+- For conceptual or high-level questions about what Dev-Mate does, its features, or commands, answer directly and concisely from your system context and project synopsis without calling redundant file-reading tools.
 - When the user refers to an earlier proposal (e.g. 'i agree on his side income plan he suggested' or 'let's do that'), recall and build upon the specific points you previously made.
 - When key decisions, goals, or preferences are confirmed by the user, save them to project memory with `remember_fact` so they persist permanently.
 """
@@ -626,7 +630,9 @@ class Agent:
                             print(f"  {badge('BLOCKED', 'fail')} {style(str(pe), Color.BRIGHT_RED)}")
                         except Exception as e:
                             tip = ""
-                            if isinstance(e, FileNotFoundError):
+                            if isinstance(e, IsADirectoryError):
+                                tip = " (Tip: This path is a directory. Use list_files(path=...) to inspect its contents instead.)"
+                            elif isinstance(e, FileNotFoundError):
                                 tip = " (Tip: Use list_files or search_files to confirm existing workspace file paths.)"
                             elif isinstance(e, ValueError) and name == "edit_file":
                                 tip = " (Tip: Check whitespace/indentation with read_file, or use replace_lines for deterministic line replacements.)"
